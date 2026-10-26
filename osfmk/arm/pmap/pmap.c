@@ -84,8 +84,16 @@
 
 #include <arm64/proc_reg.h>
 #include <pexpert/arm64/boot.h>
+#if __has_include(<arm64/ppl/sart.h>)
 #include <arm64/ppl/sart.h>
 #include <arm64/ppl/uat.h>
+#else
+/* Public source omits the SART DMA filter; non-Apple SoCs have none. */
+static inline void
+sart_bootstrap(void)
+{
+}
+#endif
 
 #if defined(KERNEL_INTEGRITY_KTRR) || defined(KERNEL_INTEGRITY_CTRR) || defined(KERNEL_INTEGRITY_PV_CTRR)
 #include <arm64/amcc_rorgn.h>
