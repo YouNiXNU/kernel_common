@@ -15285,3 +15285,12 @@ pmap_test_text_corruption_internal(pmap_paddr_t pa)
 	return KERN_SUCCESS;
 }
 #endif /* DEVELOPMENT || DEBUG */
+
+#if SCHED_HYGIENE_DEBUG && (DEBUG || DEVELOPMENT)
+/* Public source omits the debug variant; check the urgent AST only. */
+bool
+pmap_pending_preemption(void)
+{
+	return _pmap_pending_preemption_real();
+}
+#endif /* SCHED_HYGIENE_DEBUG && (DEBUG || DEVELOPMENT) */
