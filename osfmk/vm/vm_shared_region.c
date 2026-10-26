@@ -787,11 +787,15 @@ vm_shared_region_create(
 			csm_setup_nested_address_space(nested_pmap, base_address, size);
 #endif /* CODE_SIGNING_MONITOR */
 			int vm_map_pageshift = PAGE_SHIFT;
+#if !defined(APPLE_ARM64_ARCH_FAMILY) && !__ARM_16K_PG__
+			vm_map_pageshift = FOURK_PAGE_SHIFT;
+#else
 			if (is_64bit ||
 			    page_shift_user32 == SIXTEENK_PAGE_SHIFT) {
 				/* enforce 16KB alignment of VM map entries */
 				vm_map_pageshift = SIXTEENK_PAGE_SHIFT;
 			}
+#endif
 #if __ARM_MIXED_PAGE_SIZE__
 			if (cputype == CPU_TYPE_ARM64 &&
 			    target_page_shift == FOURK_PAGE_SHIFT) {
