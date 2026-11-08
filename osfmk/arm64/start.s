@@ -892,3 +892,12 @@ arm_init_tramp:
 //#include	"globals_asm.h"
 
 /* vim: set ts=4: */
+
+#if HAS_NATIVE_PAC
+	/* Key set of PAC_INIT_KEY_STATE and its ready word; written with the MMU off. */
+	.section __DATA, __data
+	.align 4
+	.globl EXT(native_pac_keys)
+LEXT(native_pac_keys)
+	.space	(NATIVE_PAC_KEY_WORDS + 1) * 8, 0
+#endif /* HAS_NATIVE_PAC */

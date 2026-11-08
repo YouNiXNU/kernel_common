@@ -18,6 +18,15 @@
 #define __ARM_DEBUG__             7
 #define __ARM64_PMAP_SUBPAGE_L1__ 1
 
+/*
+ * arm64e on a non-Apple ARMv8.3 CPU: pointer authentication uses the
+ * architectural key registers (see HAS_NATIVE_PAC in arm64/pac_asm.h).
+ */
+#if defined(__arm64e__)
+#define HAS_APPLE_PAC             1
+#define HAS_NATIVE_PAC            1
+#endif
+
 #ifndef ASSEMBLER
 #define PLATFORM_PANIC_LOG_DISABLED
 #endif /* ! ASSEMBLER */
