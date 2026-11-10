@@ -107,6 +107,10 @@ static struct StalledData {
 	OSMetaClass ** classes;
 } * sStalled;
 IOLock * sStalledClassesLock = NULL;
+/* Whether the module now in flight holds sKextLock (OSKextLockForModLoad, OSKext.cpp); guarded by sStalledClassesLock. */
+static bool sStalledKextLocked;
+extern "C" bool OSKextLockForModLoad(void);
+extern "C" void OSKextUnlockForModLoad(void);
 
 struct ExpansionData {
 	OSOrderedSet    * instances;
@@ -779,7 +783,9 @@ OSMetaClass::getClassSize() const
 void *
 OSMetaClass::preModLoad(const char * kextIdentifier)
 {
+	const bool kextLocked = OSKextLockForModLoad();
 	IOLockLock(sStalledClassesLock);
+	sStalledKextLocked = kextLocked;
 
 	assert(sStalled == NULL);
 	sStalled = kalloc_type(StalledData, Z_WAITOK_ZERO_NOFAIL);
@@ -788,6 +794,12 @@ OSMetaClass::preModLoad(const char * kextIdentifier)
 	    kKModCapacityIncrement, Z_WAITOK_ZERO, VM_KERN_MEMORY_OSKEXT);
 	if (!sStalled->classes) {
 		kfree_type(StalledData, sStalled);
+		sStalled = NULL;
+		sStalledKextLocked = false;
+		IOLockUnlock(sStalledClassesLock);
+		if (kextLocked) {
+			OSKextUnlockForModLoad();
+		}
 		return NULL;
 	}
 	OSMETA_ACCUMSIZE((kKModCapacityIncrement * sizeof(OSMetaClass *)) +
@@ -973,7 +985,12 @@ finish:
 	        sStalled = NULL;
 	}
 
+	const bool kextLocked = sStalledKextLocked;
+	sStalledKextLocked = false;
 	IOLockUnlock(sStalledClassesLock);
+	if (kextLocked) {
+		OSKextUnlockForModLoad();
+	}
 
 	return result;
 }
