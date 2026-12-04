@@ -706,6 +706,11 @@ IOWorkLoop::eventSourcePerformsWork(IOEventSource *inEventSource)
 		result = false;
 	} else if (IOEventSource::kActive & inEventSource->flags) {
 		result = true;
+#if __has_feature(ptrauth_member_function_pointer_type_discrimination)
+	} else if (OSDynamicCast(IOInterruptEventSource, inEventSource) ||
+	    inEventSource->metaCast("AppleUSBRequestCompleter")) {
+		result = true;
+#endif
 	} else if (controlG) {
 		void *  ptr1;
 		void *  ptr2;
