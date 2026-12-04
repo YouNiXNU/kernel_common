@@ -337,8 +337,35 @@ thread_group_set_name(__unused struct thread_group *tg, __unused const char *nam
 		    *(uint32_t*)(void*)&tg->tg_name[sizeof(uint32_t) * 2]
 		    );
 #endif /* defined(__LP64__) */
+		if (strcmp(name, "WindowServer") == 0 || strcmp(name, "com.apple.WindowServer") == 0 ||
+		    strcmp(name, "backboardd") == 0 || strcmp(name, "com.apple.backboardd") == 0 ||
+		    strcmp(name, "SpringBoard") == 0 || strcmp(name, "com.apple.SpringBoard") == 0) {
+			thread_group_mark_ui_critical(tg);
+		}
 	}
 	thread_group_release(tg);
+}
+
+void
+thread_group_mark_ui_critical(struct thread_group *tg)
+{
+	if (tg == NULL || tg == tg_system) {
+		return;
+	}
+	thread_group_flags_update_lock();
+	uint32_t add = THREAD_GROUP_FLAGS_STRICT_TIMERS;
+	if ((tg->tg_flags & THREAD_GROUP_EXCLUSIVE_FLAGS_MASK) == THREAD_GROUP_FLAGS_DEFAULT) {
+		add |= THREAD_GROUP_FLAGS_CRITICAL;
+	}
+	if ((tg->tg_flags & add) != add) {
+		__kdebug_only uint64_t old_flags = tg->tg_flags;
+		tg->tg_flags |= add;
+		assert(thread_group_valid_flags(tg->tg_flags));
+		machine_thread_group_flags_update(tg, tg->tg_flags);
+		KDBG(MACHDBG_CODE(DBG_MACH_THREAD_GROUP, MACH_THREAD_GROUP_FLAGS),
+		    tg->tg_id, tg->tg_flags, old_flags);
+	}
+	thread_group_flags_update_unlock();
 }
 
 void
