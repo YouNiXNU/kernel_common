@@ -4522,7 +4522,7 @@ pmap_remove_options(
 	while (va < end) {
 		vm_map_address_t l;
 
-#if XNU_TARGET_OS_XR
+#if XNU_TARGET_OS_XR || defined(__arm64__)
 		/* rdar://84856940 */
 		unsigned int const BATCH_SIZE = 128 * pt_attr_leaf_size(pt_attr);
 
@@ -4534,9 +4534,9 @@ pmap_remove_options(
 			// We're not allowed to cross an L2 boundary.
 			l = l_twig;
 		}
-#else /* XNU_TARGET_OS_XR */
+#else
 		l = ((va + pt_attr_twig_size(pt_attr)) & ~pt_attr_twig_offmask(pt_attr));
-#endif /* XNU_TARGET_OS_XR */
+#endif
 		if (l > end) {
 			l = end;
 		}
