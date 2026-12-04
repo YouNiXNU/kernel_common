@@ -2551,8 +2551,41 @@ _memstat_proc_has_importance_assertion(proc_t p)
 	return (p->p_memstat_state & P_MEMSTAT_TEST_IMP_ASSERTION) || task_has_assertions(proc_task(p));
 }
 
+#define MEMSTAT_IDLE_DEMOTION_WARN_MAX 32
+
+struct memstat_idle_demotion_warns {
+	proc_t procs[MEMSTAT_IDLE_DEMOTION_WARN_MAX];
+	boolean_t fatal[MEMSTAT_IDLE_DEMOTION_WARN_MAX];
+	unsigned int count;
+};
+
 static void
-_memstat_perform_idle_demotion_for_band(unsigned int demote_prio_band)
+_memstat_queue_idle_warn_locked(proc_t p, struct memstat_idle_demotion_warns *warns)
+{
+	if (warns == NULL || warns->count >= MEMSTAT_IDLE_DEMOTION_WARN_MAX || p->p_memstat_memlimit_inactive <= 0) {
+		return;
+	}
+	task_t t = proc_task(p);
+	if (t == TASK_NULL) {
+		return;
+	}
+	const uint64_t limit = (uint64_t)p->p_memstat_memlimit_inactive << 20;
+	const uint64_t footprint = get_task_phys_footprint(t);
+	if (footprint < (limit - (limit / 5))) {
+		p->p_memstat_state &= ~P_MEMSTAT_INACTIVE_WARNED;
+		return;
+	}
+	if (footprint >= limit && !(p->p_memstat_state & P_MEMSTAT_INACTIVE_WARNED) &&
+	    proc_ref(p, true) == p) {
+		p->p_memstat_state |= P_MEMSTAT_INACTIVE_WARNED;
+		warns->procs[warns->count] = p;
+		warns->fatal[warns->count] = _memstat_proc_inactive_memlimit_is_fatal(p);
+		warns->count++;
+	}
+}
+
+static void
+_memstat_perform_idle_demotion_for_band(unsigned int demote_prio_band, struct memstat_idle_demotion_warns *warns)
 {
 	proc_t p;
 	uint64_t current_time = 0, idle_delay_time = 0;
@@ -2589,9 +2622,12 @@ _memstat_perform_idle_demotion_for_band(unsigned int demote_prio_band)
 						idle_delay_time = _memstat_sysprocs_aging_stuck_delay_time(p);
 						KDBG(MEMSTAT_CODE(BSD_MEMSTAT_IDLE_DEMOTE) | DBG_FUNC_NONE,
 						    proc_pid(p), JETSAM_PRIORITY_AGING_BAND1_STUCK, p->p_memstat_idledeadline + idle_delay_time);
+						/* Warn before the stuck timeout demotes straight to IDLE. */
+						_memstat_queue_idle_warn_locked(p, warns);
 					} else {
 						memorystatus_log("memorystatus_perform_idle_demotion() timed out stuck process %d [%s], moving to idle band\n",
 						    proc_getpid(p), proc_best_name(p));
+						_memstat_queue_idle_warn_locked(p, warns);
 						memstat_update_priority_locked(p, JETSAM_PRIORITY_IDLE, MEMSTAT_PRIORITY_NO_AGING);
 						KDBG(MEMSTAT_CODE(BSD_MEMSTAT_IDLE_DEMOTE) | DBG_FUNC_NONE,
 						    proc_pid(p), JETSAM_PRIORITY_IDLE, p->p_memstat_idledeadline);
@@ -2601,6 +2637,7 @@ _memstat_perform_idle_demotion_for_band(unsigned int demote_prio_band)
 
 				p->p_memstat_idledeadline += idle_delay_time;
 			} else {
+				_memstat_queue_idle_warn_locked(p, warns);
 				memstat_update_priority_locked(p, JETSAM_PRIORITY_IDLE, MEMSTAT_PRIORITY_NO_AGING);
 				KDBG(MEMSTAT_CODE(BSD_MEMSTAT_IDLE_DEMOTE) | DBG_FUNC_NONE,
 				    proc_pid(p), JETSAM_PRIORITY_IDLE, p->p_memstat_idledeadline);
@@ -2616,6 +2653,8 @@ _memstat_perform_idle_demotion_for_band(unsigned int demote_prio_band)
 static void
 memorystatus_perform_idle_demotion(__unused void *spare1, __unused void *spare2)
 {
+	struct memstat_idle_demotion_warns warns = { .count = 0 };
+
 	memorystatus_log_debug("memorystatus_perform_idle_demotion()\n");
 
 	if (!system_procs_aging_band && !system_procs_aging_band_stuck && !applications_aging_band) {
@@ -2626,13 +2665,26 @@ memorystatus_perform_idle_demotion(__unused void *spare1, __unused void *spare2)
 
 	proc_list_lock();
 
-	_memstat_perform_idle_demotion_for_band(system_procs_aging_band);
-	_memstat_perform_idle_demotion_for_band(system_procs_aging_band_stuck);
-	_memstat_perform_idle_demotion_for_band(applications_aging_band);
+	_memstat_perform_idle_demotion_for_band(system_procs_aging_band, &warns);
+	_memstat_perform_idle_demotion_for_band(system_procs_aging_band_stuck, &warns);
+	_memstat_perform_idle_demotion_for_band(applications_aging_band, NULL);
 
 	_memstat_reschedule_idle_demotion_locked();
 
 	proc_list_unlock();
+
+	for (unsigned int i = 0; i < warns.count; i++) {
+		boolean_t delivered = FALSE;
+#if VM_PRESSURE_EVENTS
+		delivered = memorystatus_warn_process_ref(warns.procs[i], FALSE, warns.fatal[i], FALSE);
+#endif
+		if (!delivered) {
+			proc_list_lock();
+			warns.procs[i]->p_memstat_state &= ~P_MEMSTAT_INACTIVE_WARNED;
+			proc_list_unlock();
+		}
+		proc_rele(warns.procs[i]);
+	}
 
 	KDBG(MEMSTAT_CODE(BSD_MEMSTAT_IDLE_DEMOTE) | DBG_FUNC_END);
 }

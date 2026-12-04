@@ -565,6 +565,7 @@ __options_closed_decl(memstat_get_kill_counts_options_t, int, {
 #define P_MEMSTAT_TEST_IMP_ASSERTION              0x00400000 /* Used for testing to pretend a process has an importance assertion. */
 #define P_MEMSTAT_NEEDS_DEMOTION                  0x00800000 /* Needs to be demoted from freezer band */
 #define P_MEMSTAT_INTERNAL_RANGE                  0x01000000 /* Has private memstat range entitlement */
+#define P_MEMSTAT_INACTIVE_WARNED                 0x02000000 /* Warned above inactive limit while aging to idle */
 
 /*
  * p_memstat_relaunch_flags holds
