@@ -83,6 +83,10 @@ extern void FlushPoC_DcacheRegion(vm_offset_t va, size_t length);
 
 extern void InvalidatePoU_Icache(void);
 extern void InvalidatePoU_IcacheRegion(vm_offset_t va, size_t length);
+#if defined(__arm64__)
+extern int32_t arm64_icache_pipt_state;
+extern void arm64_icache_check_cpu_ctr(void);
+#endif
 
 extern void cache_sync_page(ppnum_t pp);
 

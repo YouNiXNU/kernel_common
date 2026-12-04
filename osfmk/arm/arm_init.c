@@ -727,6 +727,9 @@ arm_init_cpu(
 
 	os_atomic_andnot(&cpu_data_ptr->cpu_flags, SleepState, relaxed);
 
+#if defined(__arm64__)
+	arm64_icache_check_cpu_ctr();
+#endif
 
 	machine_set_current_thread(cpu_data_ptr->cpu_active_thread);
 
@@ -864,7 +867,7 @@ arm_init_idle_cpu(
 #if __arm64__
 	wfe_timeout_init();
 	pmap_clear_user_ttb();
-	flush_mmu_tlb();
+	flush_core_tlb();
 #endif
 
 #ifdef  APPLETYPHOON

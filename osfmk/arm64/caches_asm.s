@@ -44,9 +44,9 @@
 LEXT(InvalidatePoU_Icache)
 LEXT(invalidate_mmu_icache)
 	ARM64_PROLOG
-	dsb		sy
+	dsb		ish
 	ic		ialluis								// Invalidate icache
-	dsb		sy
+	dsb		ish
 	isb		sy
 	ret
 
@@ -61,8 +61,14 @@ LEXT(invalidate_mmu_icache)
 LEXT(InvalidatePoU_IcacheRegion)
 	ARM64_STACK_PROLOG
 	PUSH_FRAME
+	cbz		x1, L_ipui_done
 	bl		EXT(CleanPoU_DcacheRegion)
-#if __ARM_IC_NOALIAS_ICACHE__
+#if !__ARM_IC_NOALIAS_ICACHE__
+	adrp	x9, EXT(arm64_icache_pipt_state)@page
+	ldr		w9, [x9, EXT(arm64_icache_pipt_state)@pageoff]
+	cmp		w9, #1
+	b.ne	L_ipui_ialluis
+#endif
 	mov		x9, #((1<<MMU_I_CLINE)-1) 
 	and		x2, x0, x9
 	bic		x0, x0, x9							// Cached aligned
@@ -74,11 +80,16 @@ L_ipui_loop:
 	add		x0, x0, #1<<MMU_I_CLINE				// Get next cache aligned addr
 	subs	x1, x1, #1							// Decrementer cache line counter
 	b.pl	L_ipui_loop							// Loop in counter not null
-	dsb		sy
+	dsb		ish
 	isb		sy
-#else
-	bl		EXT(InvalidatePoU_Icache)
+#if !__ARM_IC_NOALIAS_ICACHE__
+	b		L_ipui_done
+L_ipui_ialluis:
+	ic		ialluis
+	dsb		ish
+	isb		sy
 #endif
+L_ipui_done:
 	POP_FRAME
 	ARM64_STACK_EPILOG EXT(InvalidatePoU_IcacheRegion)
 
@@ -256,21 +267,24 @@ LEXT(CleanPoU_DcacheRegion)
 	ARM64_PROLOG
 #if defined(APPLE_ARM64_ARCH_FAMILY)
 	/* "Fully Coherent." */
+	dsb		sy
 #else /* !defined(APPLE_ARM64_ARCH_FAMILY) */
+	cbz		x1, L_cpudr_done
 	mov		x9, #((1<<MMU_CLINE)-1)
 	and		x2, x0, x9
 	bic		x3, x0, x9							// Cached aligned
 	add		x4, x1, x2
 	sub		x4, x4, #1
 	lsr		x4, x4, #MMU_CLINE					// Set cache line counter
-	dmb		sy
+	dmb		ish
 L_cpudr_loop:
 	dc		cvau, x3							// Clean dcache line to PoU 
 	add		x3, x3, #(1<<MMU_CLINE)				// Get next cache aligned addr
 	subs	x4, x4, #1							// Decrementer cache line counter
 	b.pl	L_cpudr_loop						// Loop in counter not null
+L_cpudr_done:
+	dsb		ish
 #endif /* defined(APPLE_ARM64_ARCH_FAMILY) */
-	dsb		sy
 	ret
 
 .macro CLEANPOC_DCACHEREGION

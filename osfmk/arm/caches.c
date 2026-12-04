@@ -46,6 +46,26 @@
 #include <vm/pmap.h>
 
 #include <arm/misc_protos.h>
+#if defined(__arm64__)
+#include <arm64/proc_reg.h>
+#include <os/atomic_private.h>
+
+/* 0 = unprobed, 1 = all probed CPUs PIPT with IminLine >= (1<<MMU_I_CLINE), -1 = non-PIPT sticky. */
+int32_t arm64_icache_pipt_state = 0;
+
+void
+arm64_icache_check_cpu_ctr(void)
+{
+	uint64_t ctr = __builtin_arm_rsr64("CTR_EL0");
+	uint32_t iminline = 4u << (ctr & 0xFu);
+	if ((ctr & CTR_EL0_L1Ip_MASK) == CTR_EL0_L1Ip_PIPT && iminline >= (1u << MMU_I_CLINE)) {
+		(void)os_atomic_cmpxchg(&arm64_icache_pipt_state, 0, 1, release);
+	} else {
+		os_atomic_store(&arm64_icache_pipt_state, -1, release);
+		InvalidatePoU_Icache();
+	}
+}
+#endif
 
 /*
  * dcache_incoherent_io_flush64() dcache_incoherent_io_store64() result info
@@ -148,7 +168,42 @@ dcache_incoherent_io_flush64(
 	unsigned int remaining,
 	unsigned int *res)
 {
+	pmap_paddr_t paddr = CAST_DOWN(pmap_paddr_t, pa);
 	cpu_data_t *cpu_data_ptr = getCpuDatap();
+
+	if (size == 0) {
+		return;
+	}
+
+	if (isphysmem(paddr)) {
+		unsigned int wimg_bits = pmap_cache_attributes((ppnum_t) (paddr >> PAGE_SHIFT));
+		if ((wimg_bits == VM_WIMG_IO) || (wimg_bits == VM_WIMG_WCOMB) || (wimg_bits == VM_WIMG_RT)) {
+			vm_size_t first_chunk = PAGE_SIZE - (paddr & PAGE_MASK);
+			if (size <= first_chunk) {
+				return;
+			}
+			bool all_noncacheable = true;
+			pmap_paddr_t scan = paddr + first_chunk;
+			unsigned int rem = size - (unsigned int)first_chunk;
+			while (rem > 0) {
+				if (!isphysmem(scan)) {
+					all_noncacheable = false;
+					break;
+				}
+				unsigned int w = pmap_cache_attributes((ppnum_t) (scan >> PAGE_SHIFT));
+				if ((w != VM_WIMG_IO) && (w != VM_WIMG_WCOMB) && (w != VM_WIMG_RT)) {
+					all_noncacheable = false;
+					break;
+				}
+				unsigned int step = (rem > PAGE_SIZE) ? PAGE_SIZE : rem;
+				scan += step;
+				rem -= step;
+			}
+			if (all_noncacheable) {
+				return;
+			}
+		}
+	}
 
 	if ((cache_info()->c_bulksize_op != 0) && (remaining >= (cache_info()->c_bulksize_op))) {
 		FlushPoC_Dcache();
@@ -158,7 +213,6 @@ dcache_incoherent_io_flush64(
 		*res = BWOpDone;
 	} else {
 		vm_offset_t     vaddr;
-		pmap_paddr_t    paddr = CAST_DOWN(pmap_paddr_t, pa);
 		vm_size_t       count;
 		unsigned int    wimg_bits, index;
 
