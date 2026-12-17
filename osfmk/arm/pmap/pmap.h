@@ -115,6 +115,11 @@
  * Upper limit on how many pages can be consumed by bootstrap page tables
  */
 #define BOOTSTRAP_TABLE_SIZE (ARM_PGBYTES * 34)
+#elif !defined(APPLE_ARM64_ARCH_FAMILY) && !__ARM_16K_PG__
+/* Native 4 KiB: two roots plus up to sixteen L2 pages per mapping (34 pages total,
+ * matching ARM_LARGE_MEMORY so optional 4K builds support >7 GiB RAM windows).
+ */
+#define BOOTSTRAP_TABLE_SIZE (ARM_PGBYTES * 34)
 #else /* defined(ARM_LARGE_MEMORY) */
 #define BOOTSTRAP_TABLE_SIZE (ARM_PGBYTES * 8)
 #endif /* defined(ARM_LARGE_MEMORY) */
