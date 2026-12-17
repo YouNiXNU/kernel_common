@@ -1592,6 +1592,19 @@ vn_stat_noauth(struct vnode *vp, void *sbptr, kauth_filesec_t *xsec, int isstat6
 		sb->st_dev = va.va_fsid;
 		sb->st_ino = (ino_t)va.va_fileid;
 	}
+#if !XNU_TARGET_OS_OSX
+	if (vp->v_mount != NULL && (vp->v_mount->mnt_flag & MNT_UNION) &&
+	    vp->v_mount->mnt_vnodecovered != NULLVP && (vp->v_mount->mnt_vnodecovered->v_flag & VROOT) &&
+	    vp->v_mount->mnt_vnodecovered->v_mount != NULL &&
+	    (vp->v_mount->mnt_vnodecovered->v_mount->mnt_flag & MNT_ROOTFS)) {
+		dev_t root_dev = vp->v_mount->mnt_vnodecovered->v_mount->mnt_vfsstat.f_fsid.val[0];
+		if (isstat64 != 0) {
+			sb64->st_dev = root_dev;
+		} else {
+			sb->st_dev = root_dev;
+		}
+	}
+#endif /* !XNU_TARGET_OS_OSX */
 	mode = va.va_mode;
 	switch (vp->v_type) {
 	case VREG:

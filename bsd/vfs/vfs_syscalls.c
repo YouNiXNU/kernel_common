@@ -3828,9 +3828,27 @@ vfs_get_statfs64(struct mount *mp, struct statfs64 *sfs)
 	sfs->f_files = vsfs->f_files;
 	sfs->f_ffree = vsfs->f_ffree;
 	sfs->f_fsid = vsfs->f_fsid;
+	/*
+	 * The SystemOS volume is a union over the root volume, and an Apple device has their files on one system partition: BaseBoard's
+	 * BSPathExistsOnSystemPartition compares this number for /System with the one for a daemon's executable. Report one number.
+	 * macOS reports the root volume as the union instead (macos-union-one-volume.patch, native_union_identity).
+	 */
+#if !XNU_TARGET_OS_OSX
+	bool native_root_union = (mp->mnt_flag & MNT_UNION) && mp->mnt_vnodecovered != NULLVP &&
+	    (mp->mnt_vnodecovered->v_flag & VROOT) && mp->mnt_vnodecovered->v_mount != NULL &&
+	    (mp->mnt_vnodecovered->v_mount->mnt_flag & MNT_ROOTFS);
+	if (native_root_union) {
+		sfs->f_fsid = mp->mnt_vnodecovered->v_mount->mnt_vfsstat.f_fsid;
+	}
+#endif
 	sfs->f_owner = vsfs->f_owner;
 	sfs->f_type = mp->mnt_vtable->vfc_typenum;
 	sfs->f_flags = mp->mnt_flag & MNT_VISFLAGMASK;
+#if !XNU_TARGET_OS_OSX
+	if (native_root_union) {
+		sfs->f_flags |= MNT_ROOTFS;
+	}
+#endif
 	sfs->f_fssubtype = vsfs->f_fssubtype;
 	sfs->f_flags_ext = vfs_getextflags(mp);
 	vfs_getfstypename(mp, sfs->f_fstypename, MFSTYPENAMELEN);
@@ -4274,6 +4292,9 @@ int
 vnode_getfromid(int volfs_id, uint64_t objid, vfs_context_t ctx, int realfsid, vnode_t *vpp)
 {
 	int error = 0;
+#if CONFIG_UNION_MOUNTS && !XNU_TARGET_OS_OSX
+	bool tried_root_union = false;
+#endif
 	vnode_t vp = NULLVP;
 	struct mount *mp = NULL;
 
@@ -4322,6 +4343,22 @@ unionget:
 		if (vfs_busy(mp, LK_NOWAIT) == 0) {
 			goto unionget;
 		}
+#if !XNU_TARGET_OS_OSX
+	} else if (error == ENOENT && !tried_root_union && (mp->mnt_flag & MNT_ROOTFS) &&
+	    rootvnode != NULLVP && rootvnode->v_mount != NULL && rootvnode->v_mount != mp &&
+	    (rootvnode->v_mount->mnt_flag & MNT_UNION) &&
+	    rootvnode->v_mount->mnt_vnodecovered != NULLVP &&
+	    vnode_mount(rootvnode->v_mount->mnt_vnodecovered) == mp) {
+		/*
+		 * Root union files report the covered root volume's f_fsid; retry once on the covering union mount.
+		 */
+		tried_root_union = true;
+		vfs_unbusy(mp);
+		mp = rootvnode->v_mount;
+		if (vfs_busy(mp, LK_NOWAIT) == 0) {
+			goto unionget;
+		}
+#endif /* !XNU_TARGET_OS_OSX */
 	} else {
 		vfs_unbusy(mp);
 	}

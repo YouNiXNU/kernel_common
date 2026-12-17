@@ -237,6 +237,20 @@ attrlist_pack_variable(struct _attrlist_buf *ab, const void *source, ssize_t cou
 	attrlist_pack_variable2(ab, source, count, NULL, 0);
 }
 
+#if !XNU_TARGET_OS_OSX
+static inline mount_t
+native_root_union_covered(mount_t mp)
+{
+	if (mp != NULL && (mp->mnt_flag & MNT_UNION) &&
+	    mp->mnt_vnodecovered != NULLVP && (mp->mnt_vnodecovered->v_flag & VROOT) &&
+	    mp->mnt_vnodecovered->v_mount != NULL &&
+	    (mp->mnt_vnodecovered->v_mount->mnt_flag & MNT_ROOTFS)) {
+		return mp->mnt_vnodecovered->v_mount;
+	}
+	return NULL;
+}
+#endif /* !XNU_TARGET_OS_OSX */
+
 /*
  * Attempt to pack a string. This is a special case of a variable width attribute.
  *
@@ -1016,6 +1030,11 @@ getvolattrlist(vfs_context_t ctx, vnode_t vp, struct attrlist *alp,
 	attr_max_buffer = proc_support_long_paths(vfs_context_proc(ctx)) ?
 	    ATTR_MAX_BUFFER_LONGPATHS : ATTR_MAX_BUFFER;
 	mnt = vp->v_mount;
+#if !XNU_TARGET_OS_OSX
+	if (native_root_union_covered(mnt) != NULL) {
+		mnt = native_root_union_covered(mnt);
+	}
+#endif
 
 	/* Check for invalid or dead mounts. */
 	if (!mnt || mnt == dead_mountp) {
@@ -1764,7 +1783,16 @@ attr_pack_common(vfs_context_t ctx, mount_t mp, vnode_t vp, struct attrlist *alp
 		attrlist_pack_string(abp, cnp, cnl);
 		abp->actual.commonattr |= ATTR_CMN_NAME;
 	}
+#if !XNU_TARGET_OS_OSX
+	mount_t root_covered = native_root_union_covered(mp != NULL ? mp : (vp != NULL ? vp->v_mount : NULL));
+#endif
 	if (alp->commonattr & ATTR_CMN_DEVID) {
+#if !XNU_TARGET_OS_OSX
+		if (root_covered != NULL) {
+			ATTR_PACK4((*abp), root_covered->mnt_vfsstat.f_fsid.val[0]);
+			abp->actual.commonattr |= ATTR_CMN_DEVID;
+		} else
+#endif
 		if (mp) { /* caller needs real devid */
 			ATTR_PACK4((*abp),
 			    mp->mnt_vfsstat.f_fsid.val[0]);
@@ -1784,6 +1812,12 @@ attr_pack_common(vfs_context_t ctx, mount_t mp, vnode_t vp, struct attrlist *alp
 		}
 	}
 	if (alp->commonattr & ATTR_CMN_FSID) {
+#if !XNU_TARGET_OS_OSX
+		if (root_covered != NULL) {
+			ATTR_PACK8((*abp), root_covered->mnt_vfsstat.f_fsid);
+			abp->actual.commonattr |= ATTR_CMN_FSID;
+		} else
+#endif
 		if (mp) { /* caller needs real fsid */
 			ATTR_PACK8((*abp),
 			    mp->mnt_vfsstat.f_fsid);
@@ -2493,7 +2527,16 @@ attr_pack_common_extended(mount_t mp, struct vnode *vp, struct attrlist *alp,
 		abp->actual.forkattr |= ATTR_CMNEXT_NOFIRMLINKPATH;
 	}
 
+#if !XNU_TARGET_OS_OSX
+	mount_t root_covered = native_root_union_covered(mp != NULL ? mp : (vp != NULL ? vp->v_mount : NULL));
+#endif
 	if (alp->forkattr & ATTR_CMNEXT_REALDEVID) {
+#if !XNU_TARGET_OS_OSX
+		if (root_covered != NULL) {
+			ATTR_PACK4((*abp), root_covered->mnt_vfsstat.f_fsid.val[0]);
+			abp->actual.forkattr |= ATTR_CMNEXT_REALDEVID;
+		} else
+#endif
 		if (mp) {
 			ATTR_PACK4((*abp),
 			    mp->mnt_vfsstat.f_fsid.val[0]);
@@ -2511,6 +2554,12 @@ attr_pack_common_extended(mount_t mp, struct vnode *vp, struct attrlist *alp,
 	}
 
 	if (alp->forkattr & ATTR_CMNEXT_REALFSID) {
+#if !XNU_TARGET_OS_OSX
+		if (root_covered != NULL) {
+			ATTR_PACK8((*abp), root_covered->mnt_vfsstat.f_fsid);
+			abp->actual.forkattr |= ATTR_CMNEXT_REALFSID;
+		} else
+#endif
 		if (mp) {
 			ATTR_PACK8((*abp),
 			    mp->mnt_vfsstat.f_fsid);
