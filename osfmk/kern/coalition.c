@@ -1725,6 +1725,10 @@ task_coalition_adjust_carplay_mode_count(task_t task, int count, uint32_t *new_c
 struct thread_group *
 task_coalition_get_thread_group(task_t task)
 {
+	struct thread_group *isolated_tg = native_task_get_isolated_thread_group(task);
+	if (isolated_tg != NULL) {
+		return isolated_tg;
+	}
 	coalition_t coal = task->coalition[COALITION_TYPE_JETSAM];
 	/* return system thread group for non-jetsam coalitions */
 	if (coal == COALITION_NULL) {
