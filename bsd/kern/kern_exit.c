@@ -1658,6 +1658,20 @@ exit_with_reason(proc_t p, int rv, int *retval, boolean_t thread_can_terminate, 
 	}
 #endif
 
+	extern int get_system_inshutdown(void);
+	if (get_system_inshutdown() && p == initproc) {
+		printf("shutdown: preventing pid 1 teardown during system shutdown (rv=0x%x)\n", rv);
+		os_reason_free(exit_reason);
+		if (current_proc() == p) {
+			thread_terminate(self);
+			if (thread_can_terminate) {
+				thread_exception_return();
+				/* NOTREACHED */
+			}
+		}
+		return 0;
+	}
+
 	/*
 	 * If a thread in this task has already
 	 * called exit(), then halt any others

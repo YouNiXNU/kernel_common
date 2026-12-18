@@ -609,7 +609,9 @@ proc_shutdown(int only_non_dext)
 	if (p && p != self) {
 		psignal(p, SIGTERM);
 	}
-	proc_rele(p);
+	if (p) {
+		proc_rele(p);
+	}
 
 	printf("Killing all processes ");
 
