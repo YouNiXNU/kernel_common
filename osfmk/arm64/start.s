@@ -151,6 +151,9 @@ LEXT(reset_vector)
 	and		x0, x15, #0xFF						// CPU number is in MPIDR Affinity Level 0
 #endif
 	ldr		x1, [x19, CPU_DATA_ENTRIES]			// Load start of data entries
+#if defined(BCM2837)
+	and		x0, x15, #0xFFFFFF					// Generic ARMv8 targets may place core/cluster IDs in Aff0..Aff2
+#endif
 	add		x3, x1, MAX_CPUS * 16				// end addr of data entries = start + (16 * MAX_CPUS)
 Lcheck_cpu_data_entry:
 	ldr		x21, [x1, CPU_DATA_PADDR]			// Load physical CPU data address
