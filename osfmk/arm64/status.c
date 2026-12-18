@@ -2063,6 +2063,8 @@ machine_thread_reset_pc(thread_t thread, mach_vm_address_t pc)
 	set_user_saved_state_pc(get_user_regs(thread), (register_t)pc);
 }
 
+extern uint32_t arm64_user_ssbs64; /* osfmk/arm/commpage/commpage.c */
+
 /*
  * Routine: machine_thread_state_initialize
  *
@@ -2087,7 +2089,7 @@ machine_thread_state_initialize(thread_t thread)
 		} else {
 			context->ns.ns_32.fpcr = FPCR_DEFAULT_32;
 		}
-		context->ss.ss_64.cpsr = PSR64_USER64_DEFAULT;
+		context->ss.ss_64.cpsr = PSR64_USER64_DEFAULT | arm64_user_ssbs64;
 	}
 
 	thread->machine.DebugData = NULL;
@@ -2736,7 +2738,7 @@ thread_set_wq_state64(thread_t       thread,
 	 * like sp.
 	 */
 	thread_state64_to_saved_state(state, saved_state);
-	set_user_saved_state_cpsr(saved_state, PSR64_USER64_DEFAULT);
+	set_user_saved_state_cpsr(saved_state, PSR64_USER64_DEFAULT | arm64_user_ssbs64);
 
 	if (curth != thread) {
 		thread_unlock(thread);

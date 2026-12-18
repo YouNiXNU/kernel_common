@@ -93,6 +93,12 @@ extern user32_addr_t commpage_text32_location;
 #include <arm/arm_features.inc>
 #undef ARM_FEATURE_FLAG
 
+/*
+ * Enable PSTATE.SSBS=1 by default for EL0 threads when the CPU advertises
+ * FEAT_SSBS, while keeping EL1 at SSBS=0. Boot-arg user-ssbs=0 disables it.
+ */
+uint32_t arm64_user_ssbs64 = 0;
+
 extern int      gUCNormalMem;
 
 void
@@ -644,6 +650,11 @@ commpage_init_arm_optional_features_pfr1(uint64_t *commpage_bits)
 
 	if ((pfr1 & ID_AA64PFR1_EL1_SSBS_MASK) >= ID_AA64PFR1_EL1_SSBS_EN) {
 		gARM_FEAT_SSBS = 1;
+		uint32_t user_ssbs = 1;
+		(void)PE_parse_boot_argn("user-ssbs", &user_ssbs, sizeof(user_ssbs));
+		arm64_user_ssbs64 = user_ssbs ? PSR64_SSBS_64 : 0;
+		printf("arm64: user SSBS default=%u (user-ssbs=%u)\n",
+		    arm64_user_ssbs64 ? 1u : 0u, user_ssbs);
 	}
 
 	if ((pfr1 & ID_AA64PFR1_EL1_BT_MASK) >= ID_AA64PFR1_EL1_BT_EN) {
