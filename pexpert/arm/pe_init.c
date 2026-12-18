@@ -727,8 +727,7 @@ PE_update_panicheader_nestedpanic()
 	 * if the panic header pointer is bogus (e.g. someone stomped on it) then bail.
 	 */
 	if (!panic_info) {
-		/* if this happens in development then blow up bigly */
-		assert(panic_info);
+		/* Platforms without a panic region keep panic_info NULL; avoid recursive asserts on nested panics. */
 		return;
 	}
 
