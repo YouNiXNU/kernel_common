@@ -948,7 +948,10 @@ SavePanicInfo(
 	 * and see your PC here, look down a few frames to see your
 	 * early-boot panic there.
 	 */
-	while (!panic_info || panic_info->eph_panic_log_offset == 0) {
+	if (!panic_info) {
+		return;
+	}
+	while (panic_info->eph_panic_log_offset == 0) {
 		// rdar://87170225 (PanicHardening: audit panic code for naked spinloops)
 		// rdar://88094367 (Add test hooks for panic at different stages in XNU)
 		;
