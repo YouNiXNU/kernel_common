@@ -4952,9 +4952,18 @@ setattrlist_internal(vnode_t vp, struct setattrlist_args *uap, proc_t p, vfs_con
 	/*
 	 * Write the attributes if we have any.
 	 */
-	if ((va.va_active != 0LL) && ((error = vnode_setattr(vp, &va, ctx)) != 0)) {
-		VFS_DEBUG(ctx, vp, "ATTRLIST - ERROR: filesystem returned %d", error);
-		goto out_unbusy;
+	if (va.va_active != 0LL) {
+		error = vnode_setattr(vp, &va, ctx);
+		if ((error == EINVAL || error == ENOTSUP) &&
+		    VATTR_IS_ACTIVE(&va, va_dataprotect_class) &&
+		    vp->v_mount != NULL && !(vfs_flags(vp->v_mount) & MNT_CPROTECT)) {
+			VATTR_CLEAR_ACTIVE(&va, va_dataprotect_class);
+			error = (va.va_active != 0LL) ? vnode_setattr(vp, &va, ctx) : 0;
+		}
+		if (error != 0) {
+			VFS_DEBUG(ctx, vp, "ATTRLIST - ERROR: filesystem returned %d", error);
+			goto out_unbusy;
+		}
 	}
 
 #if CONFIG_MACF

@@ -263,6 +263,11 @@ vn_open_auth_do_create(struct nameidata *ndp, struct vnode_attr *vap, int fmode,
 		}
 	}
 
+	if (VATTR_IS_ACTIVE(vap, va_dataprotect_class) &&
+	    dvp != NULLVP && dvp->v_mount != NULL &&
+	    !(vfs_flags(dvp->v_mount) & MNT_CPROTECT)) {
+		VATTR_CLEAR_ACTIVE(vap, va_dataprotect_class);
+	}
 	error = vn_create(dvp, &ndp->ni_vp, ndp, vap, VN_CREATE_DOOPEN, fmode, &status, ctx);
 	if (error != 0) {
 		if (batched) {

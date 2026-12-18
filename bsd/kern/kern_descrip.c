@@ -4485,7 +4485,14 @@ dropboth:
 		VATTR_INIT(&va);
 		VATTR_WANTED(&va, va_dataprotect_class);
 		error = VNOP_GETATTR(vp, &va, &context);
-		if (!error) {
+		if (!error && VATTR_IS_SUPPORTED(&va, va_dataprotect_class) &&
+		    va.va_dataprotect_class != 0) {
+			*retval = va.va_dataprotect_class;
+		} else if ((error == 0 || error == ENOTSUP || error == EINVAL) &&
+		    vp->v_mount != NULL && !(vfs_flags(vp->v_mount) & MNT_CPROTECT)) {
+			error = 0;
+			*retval = 4; /* PROTECTION_CLASS_D */
+		} else if (!error) {
 			if (VATTR_IS_SUPPORTED(&va, va_dataprotect_class)) {
 				*retval = va.va_dataprotect_class;
 			} else {
@@ -4538,6 +4545,10 @@ dropboth:
 		VATTR_SET(&va, va_dataprotect_class, tmp);
 
 		error = VNOP_SETATTR(vp, &va, ctx);
+		if ((error == EINVAL || error == ENOTSUP) &&
+		    vp->v_mount != NULL && !(vfs_flags(vp->v_mount) & MNT_CPROTECT)) {
+			error = 0;
+		}
 
 		vnode_put(vp);
 		break;
