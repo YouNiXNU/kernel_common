@@ -373,6 +373,12 @@ start_cpu:
  */
 .macro create_l1_table_entry
 	and		$3,	$0, #(ARM_PTE_T1_REGION_MASK(TCR_EL1_BOOT))
+#if defined(XNU_ARM64_16K_PAGES) && XNU_ARM64_16K_PAGES
+	// Use the full user L1 index for the physical identity mapping (TTBR0).
+	and		$4, $0, #(ARM_PTE_T0_REGION_MASK(TCR_EL1_BOOT))
+	tst		$0, #TTBR_SELECTOR
+	csel		$3, $4, $3, eq
+#endif
 	lsr		$3, $3, #(ARM_TT_L1_SHIFT)			// Get index in L1 table for L2 table
 	lsl		$3, $3, #(TTE_SHIFT)				// Convert index into pointer offset
 	add		$3, $1, $3							// Get L1 entry pointer

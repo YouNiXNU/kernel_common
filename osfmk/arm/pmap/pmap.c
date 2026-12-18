@@ -125,7 +125,12 @@ sart_bootstrap(void)
 #include <IOKit/IOHibernatePrivate.h>
 #endif /* HIBERNATION */
 
+#if defined(XNU_ARM64_16K_PAGES) && XNU_ARM64_16K_PAGES
+/* Dynamic root allocations are for TTBR0. TTBR1 is allocated at bootstrap. */
+#define PMAP_L1_MAX_ENTRY (ARM_PTE_T0_REGION_MASK(TCR_EL1_BOOT) >> ARM_TT_L1_SHIFT)
+#else
 #define PMAP_L1_MAX_ENTRY (ARM_PTE_T1_REGION_MASK(TCR_EL1_BOOT) >> ARM_TT_L1_SHIFT)
+#endif
 #define PMAP_ROOT_ALLOC_SIZE ((PMAP_L1_MAX_ENTRY + 1) * sizeof(tt_entry_t))
 
 #ifndef __ARM64_PMAP_SUBPAGE_L1__
@@ -328,6 +333,27 @@ const struct page_table_attr pmap_pt_attr_16k = {
 	.pta_page_shift = 14,
 	.pta_va_valid_mask = ARM_PTE_T0_REGION_MASK(TCR_EL1_16KB),
 };
+
+#if defined(XNU_ARM64_16K_PAGES) && XNU_ARM64_16K_PAGES
+/* TTBR1 uses the same 16 KiB granule and levels, with a shorter 39-bit L1 index. */
+static const struct page_table_attr bcm2837_16k_kernel_pt_attr = {
+	.pta_level_info = pmap_table_level_info_16k,
+	.pta_root_level = PMAP_TT_L1_LEVEL,
+	.pta_commpage_level = PMAP_TT_L2_LEVEL,
+	.pta_max_level = PMAP_TT_L3_LEVEL,
+	.pta_ops = &native_pt_ops,
+	.ap_ro = ARM_PTE_AP(AP_RORO),
+	.ap_rw = ARM_PTE_AP(AP_RWRW),
+	.ap_rona = ARM_PTE_AP(AP_RONA),
+	.ap_rwna = ARM_PTE_AP(AP_RWNA),
+	.ap_xn = ARM_PTE_PNX | ARM_PTE_NX,
+	.ap_x = ARM_PTE_PNX,
+	.pta_page_size = 16384,
+	.pta_pagezero_size = 16384,
+	.pta_page_shift = 14,
+	.pta_va_valid_mask = ARM_PTE_T1_REGION_MASK(TCR_EL1_16KB),
+};
+#endif
 
 #if __ARM_16K_PG__
 const struct page_table_attr * const native_pt_attr = &pmap_pt_attr_16k;
@@ -2290,6 +2316,9 @@ pmap_bootstrap(
 #if ARM_PARAMETERIZED_PMAP
 	kernel_pmap->pmap_pt_attr = native_pt_attr;
 #endif /* ARM_PARAMETERIZED_PMAP */
+#if defined(XNU_ARM64_16K_PAGES) && XNU_ARM64_16K_PAGES
+	kernel_pmap->pmap_pt_attr = &bcm2837_16k_kernel_pt_attr;
+#endif
 #if HAS_APPLE_PAC
 	kernel_pmap->disable_jop = 0;
 #endif /* HAS_APPLE_PAC */

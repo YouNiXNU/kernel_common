@@ -39,4 +39,13 @@
 #define CPMU_PMC_COUNT 10
 #endif /* ! ASSEMBLER */
 
+#if defined(XNU_ARM64_16K_PAGES) && XNU_ARM64_16K_PAGES
+/* Optional native 16 KiB CPU granule with independent 47-bit user / 39-bit kernel L1. */
+#undef __ARM64_PMAP_SUBPAGE_L1__
+#define __ARM_16K_PG__                 1
+#define HAS_ARM_INDEPENDENT_TNSZ       1
+#define __ARM64_PMAP_KERN_SUBPAGE_L1__ 1
+#define ARM_PARAMETERIZED_PMAP         1
+#endif
+
 #endif /* ! _PEXPERT_ARM_BCM2837_H */
