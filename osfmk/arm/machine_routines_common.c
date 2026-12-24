@@ -1274,6 +1274,15 @@ ml_get_booter_memory_size(void)
 #if CONFIG_SPTM
 	size -= memSize;
 #else
+	/*
+	 * The booter's memory is what DRAM has beyond the kernel's span. A loader that hands the kernel one span
+	 * with ranges it must not use (/chosen/darwinboot-memory-excluded) puts the usable bytes of the span in
+	 * memSizeActual, which is then smaller than memSize: the booter keeps nothing of the span, and the
+	 * difference would wrap and be subtracted from the wired total of mach_memory_info (zprint).
+	 */
+	if (BootArgs->memSizeActual != 0 && size < BootArgs->memSize) {
+		return 0;
+	}
 	size -= BootArgs->memSize;
 #endif /* CONFIG_SPTM */
 
