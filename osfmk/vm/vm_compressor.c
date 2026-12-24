@@ -173,6 +173,8 @@ struct  freezer_context freezer_context_global;
 
 TUNABLE(uint32_t, vm_compression_limit, "vm_compression_limit", 0);
 boolean_t             vm_compressor_is_active = 0;
+int vm_swapin_iotier_boost_enabled;
+SCALABLE_COUNTER_DEFINE(vm_swapin_iotier_grants);
 boolean_t             vm_compressor_available = 0;
 
 extern uint64_t vm_swap_get_max_configured_space(void);
@@ -1000,6 +1002,16 @@ void
 vm_compressor_init(void)
 {
 	thread_t        thread;
+	int native_root = 0;
+	vm_swapin_iotier_boost_enabled = PE_parse_boot_argn("native-apfs-root", &native_root, sizeof(native_root)) && native_root != 0;
+	if (!vm_swapin_iotier_boost_enabled) {
+		vm_swapin_iotier_boost_enabled = PE_parse_boot_argn("native-ufs-root", &native_root, sizeof(native_root)) && native_root != 0;
+	}
+	PE_parse_boot_argn("vm-swapin-io", &vm_swapin_iotier_boost_enabled,
+	    sizeof(vm_swapin_iotier_boost_enabled));
+	vm_swapin_iotier_boost_enabled = vm_swapin_iotier_boost_enabled != 0;
+	printf("vm: Demand swap-in transient I/O priority %s\n",
+	    vm_swapin_iotier_boost_enabled ? "enabled" : "disabled");
 #if RECORD_THE_COMPRESSED_DATA
 	vm_size_t       c_compressed_record_sbuf_size = 0;
 #endif /* RECORD_THE_COMPRESSED_DATA */
@@ -4857,6 +4869,12 @@ c_seg_swapin(c_segment_t c_seg, boolean_t force_minor_compaction, boolean_t age_
 
 	kernel_memory_populate(addr, io_size, KMA_NOFAIL | KMA_COMPRESSOR,
 	    VM_KERN_MEMORY_COMPRESSOR);
+
+	/* The next user abort or syscall clears this operation-scoped grant. */
+	if (vm_swapin_iotier_boost_enabled && current_task() != kernel_task) {
+		set_thread_iotier_override(current_thread(), THROTTLE_LEVEL_TIER0);
+		counter_inc(&vm_swapin_iotier_grants);
+	}
 
 	kr = vm_swap_get(c_seg, f_offset, io_size);
 	if (kr == KERN_SUCCESS) {

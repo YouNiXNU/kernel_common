@@ -705,6 +705,13 @@ EXPERIMENT_FACTOR_UINT(compressor_head_select, &vm_chead_select, CSEL_MIN, CSEL_
 EXPERIMENT_FACTOR_INT(compressor_head_rehint, &vm_chead_rehint, 0, 1, "");
 #endif /* COMPRESSOR_PAGEOUT_CHEADS_MAX_COUNT > 1 */
 
+extern int vm_swapin_iotier_boost_enabled;
+SCALABLE_COUNTER_DECLARE(vm_swapin_iotier_grants);
+SYSCTL_INT(_vm, OID_AUTO, swapin_iotier_boost, CTLFLAG_RD | CTLFLAG_LOCKED,
+    &vm_swapin_iotier_boost_enabled, 0, "Demand swap-in transient I/O priority");
+SYSCTL_SCALABLE_COUNTER(_vm, swapin_iotier_grants, vm_swapin_iotier_grants,
+    "Demand swap-in transient I/O grants");
+
 /*
  * Sysctl's related to data/stack execution.  See osfmk/vm/vm_map.c
  */
