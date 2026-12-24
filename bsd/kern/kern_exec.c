@@ -8085,8 +8085,20 @@ native_owner_cache_prepare(proc_t p, user_addr_t scratch, user_addr_t *envp)
 	    (error = copyout(device_path, spec, strlen(device_path) + 1)) != 0 ||
 	    (error = copyout(mount_data, request.data, sizeof(mount_data))) != 0) goto done;
 	native_owner_cache_stage = 3;
+#if defined(XNU_OWNER_UNION_SYSTEMOS) && XNU_OWNER_UNION_SYSTEMOS
+	/* vfs_mountroot() took one vnode_ref(rootvnode) shared by rootvnode and
+	 * kernproc->p_fd.fd_cdir; checkdirs() during mount("/") releases both. */
+	int root_ref_balanced = 0;
+	if (original_os_root && vnode_getwithref(original_os_root) == 0) {
+		root_ref_balanced = (vnode_ref(original_os_root) == 0);
+		vnode_put(original_os_root);
+	}
+#endif
 	error = mount(p, &request, &result);
 	native_owner_cache_mount_status = error;
+#if defined(XNU_OWNER_UNION_SYSTEMOS) && XNU_OWNER_UNION_SYSTEMOS
+	if (error && root_ref_balanced) vnode_rele(original_os_root);
+#endif
 	if (error) goto done;
 	native_owner_cache_stage = 4;
 	error = vnode_lookup(mountpoint, 0, &mounted_root, vfs_context_current());
