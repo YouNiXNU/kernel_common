@@ -57,9 +57,12 @@ COMP_FILES = ${GENERATED_HEADERS} $(GENERATED_IMPL)
 
 ifeq ($(filter 1,$(EXCLAVEKIT) $(EXCLAVECORE)),)
 $(GENERATED_HEADERS) : \
-	%.h : %.iig
+	%.h : %.iig $(SOURCE)Makefile
 	@$(LOG_IIG) "$@"
 	$(_v)$(IIG) --def $< --header $@ --impl $(patsubst %.h,%.iig.cpp,$@) --framework-name DriverKit ${OTHER_IIG_FLAGS} -- ${OTHER_IIG_CFLAGS} $(_vstdout)
+ifeq ($(shell uname -s),Linux)
+	$(_v)sed -i 's/^\(#define SimpleMemberFunctionCast.*union.*\)$$/#if KERNEL \&\& defined(__arm64e__)\n#define SimpleMemberFunctionCast(cfnty, self, func) OSMemberFunctionCast(cfnty, \&(self), func)\n#else\n\1\n#endif/' $(patsubst %.h,%.iig.cpp,$@)
+endif
 
 $(GENERATED_IMPL) : $(GENERATED_HEADERS)
 
