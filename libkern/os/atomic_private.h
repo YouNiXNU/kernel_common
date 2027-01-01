@@ -148,7 +148,7 @@
  * @discussion
  * OS_ATOMIC_USE_LLSC implies OS_ATOMIC_HAS_LLSC.
  */
-#if defined(__arm64__) && defined(__ARM_ARCH_8_2__)
+#if defined(__arm64__) && (defined(__ARM_ARCH_8_2__) || defined(__ARM_FEATURE_ATOMICS))
 #define OS_ATOMIC_USE_LLSC  0
 #else
 #define OS_ATOMIC_USE_LLSC  OS_ATOMIC_HAS_LLSC
